@@ -22,3 +22,22 @@ vim.api.nvim_create_autocmd("BufReadPost", {
         end
     end,
 })
+-- reload buffers changed on disk by external tools (e.g. coding agents in other tmux windows)
+vim.opt.autoread = true
+local autoread = vim.api.nvim_create_augroup("AutoRead", {})
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
+    group = autoread,
+    desc = "check if file changed on disk",
+    callback = function()
+        if vim.fn.mode() ~= "c" and vim.fn.getcmdwintype() == "" then
+            vim.cmd("checktime")
+        end
+    end,
+})
+vim.api.nvim_create_autocmd("FileChangedShellPost", {
+    group = autoread,
+    desc = "notify when buffer reloaded",
+    callback = function()
+        vim.notify("File changed on disk. Buffer reloaded.", vim.log.levels.INFO)
+    end,
+})

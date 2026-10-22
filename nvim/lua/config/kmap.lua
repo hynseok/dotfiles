@@ -52,6 +52,9 @@ end, {silent = true})
 vim.keymap.set("n", "<space>fw", ":Telescope live_grep<CR>", {silent = true})
 vim.keymap.set("n", "<space>ff", ":Telescope find_files<CR>", {silent = true})
 
+-- Alpha dashboard
+vim.keymap.set("n", "<space>a", ":Alpha<CR>", {silent = true})
+
 -- LSP keymap on LspAttach
 vim.api.nvim_create_autocmd('LspAttach', {
   group = vim.api.nvim_create_augroup('my.lsp', {}),
