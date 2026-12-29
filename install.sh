@@ -25,50 +25,45 @@ else
     exit 1
 fi
 
-read -r -d '' CONTENT << 'EOF'
-# from dotfiles
-alias ll='ls -alF'
-alias la='ls -A'
-alias l='ls -CF'
-alias c='clear'
-alias vi='nvim'
-alias vim='nvim'
-export PATH="$HOME/.local/bin:$PATH:/opt/nvim-linux-x86_64/bin"
-if [ "$TERM" = "xterm-ghostty" ] || [ "$TERM_PROGRAM" = "ghostty" ]; then
-    export SNACKS_GHOSTTY=true
+RC_LINE='if [ -f "$HOME/dotfiles/shell/rc.sh" ]; then . "$HOME/dotfiles/shell/rc.sh"; fi'
+if grep -Fxq "$RC_LINE" "$TARGET_FILE" 2> /dev/null; then
+    echo "skip: $TARGET_FILE already loads shell/rc.sh"
+else
+    printf '\n# from dotfiles\n%s\n' "$RC_LINE" >> "$TARGET_FILE"
+    echo "Added shell/rc.sh to $TARGET_FILE"
 fi
-EOF
 
-echo "$CONTENT" | while IFS= read -r line || [ -n "$line" ]; do
-    if ! grep -Fxq "$line" "$TARGET_FILE"; then
-        echo "$line" >> "$TARGET_FILE"
-        echo "Added: $line"
-    else
-        echo "Skipped (already exists): $line"
-    fi
-done
-
-echo "Configuration update complete for $TARGET_FILE"
-
-source $TARGET_FILE
+# Load the same PATH for the rest of this script
+. "$DOTFILES_DIR/shell/rc.sh"
 
 COURSIER_BIN="$HOME/.local/share/coursier/bin"
 
-if command -v cs > /dev/null 2>&1; then
+# -s: an earlier failed download may have left an empty cs behind
+CS_PATH="$(command -v cs)"
+if [ -n "$CS_PATH" ] && [ -s "$CS_PATH" ]; then
     echo "skip: coursier already exists"
 else
     echo "Installing coursier"
-    curl -fL "https://github.com/coursier/launchers/raw/master/cs-x86_64-pc-linux.gz" | gzip -d > cs
-    chmod +x cs
-    sudo mv cs /usr/local/bin/
-    cs setup
+    CS_TMP="$(mktemp -d)"
+    if curl -fL "https://github.com/coursier/launchers/raw/master/cs-x86_64-pc-linux.gz" -o "$CS_TMP/cs.gz" &&
+        gzip -d "$CS_TMP/cs.gz" && [ -s "$CS_TMP/cs" ] &&
+        sudo install -m 755 "$CS_TMP/cs" /usr/local/bin/cs; then
+        hash -r
+        cs setup
+    else
+        echo "error: failed to install coursier, run install.sh again to retry" >&2
+    fi
+    rm -rf "$CS_TMP"
 fi
 
+CS_PATH="$(command -v cs)"
 if command -v metals > /dev/null 2>&1 || [ -x "$COURSIER_BIN/metals" ]; then
     echo "skip: metals already exists"
-else
+elif [ -n "$CS_PATH" ] && [ -s "$CS_PATH" ]; then
     echo "Installing metals"
     cs install metals
+else
+    echo "skip: metals needs coursier"
 fi
 
 . /etc/os-release
@@ -101,6 +96,11 @@ case $ID in
 	else
 		PACKAGES_TO_INSTALL+=("poppler-utils")
 	fi
+
+	# ripgrep: Telescope live_grep, make/gcc: telescope-fzf-native build
+	command -v rg > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("ripgrep")
+	command -v make > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("make")
+	command -v gcc > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("gcc")
 
 	if [ ${#PACKAGES_TO_INSTALL[@]} -ne 0 ]; then
 		echo "Installing ${PACKAGES_TO_INSTALL[*]}.."
@@ -135,6 +135,11 @@ case $ID in
 	else
 		PACKAGES_TO_INSTALL+=("poppler")
 	fi
+
+	# ripgrep: Telescope live_grep, make/gcc: telescope-fzf-native build
+	command -v rg > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("ripgrep")
+	command -v make > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("make")
+	command -v gcc > /dev/null 2>&1 || PACKAGES_TO_INSTALL+=("gcc")
 
 	if [ ${#PACKAGES_TO_INSTALL[@]} -ne 0 ]; then
 		echo "Installing ${PACKAGES_TO_INSTALL[*]}.."

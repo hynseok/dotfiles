@@ -20,9 +20,11 @@ return {
     "nvim-tree/nvim-web-devicons",
   },
   config = function()
-    require("nvim-tree").setup 
-    {
-	on_attach = nvim_tree_on_attach,
-    }
+    require("nvim-tree").setup({
+      on_attach = nvim_tree_on_attach,
+      filters = {
+        git_ignored = false,
+      },
+    })
   end,
 }

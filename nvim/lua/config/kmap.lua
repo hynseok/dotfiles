@@ -1,16 +1,6 @@
 -- Toggle Nvim Tree <C-N>
 local nvimtree = require("nvim-tree.api")
-local nvimtree_open_toggle = false
-local function toggle_nvimtree()
-	if nvimtree_open_toggle then
-		nvimtree_open_toggle = false
-		nvimtree.tree.close()
-	else
-		nvimtree_open_toggle = true
-		nvimtree.tree.open()
-	end
-end
-vim.keymap.set("n", "<C-n>", toggle_nvimtree)
+vim.keymap.set("n", "<C-n>", function() nvimtree.tree.toggle() end)
 
 -- Window Traverse <C-h>, <C-j>, <C-k>, <C-l>
 vim.keymap.set("n", "<C-h>", ":wincmd h<CR>", {silent = true})
@@ -19,7 +9,13 @@ vim.keymap.set("n", "<C-k>", ":wincmd k<CR>", {silent = true})
 vim.keymap.set("n", "<C-l>", ":wincmd l<CR>", {silent = true})
 
 -- Tab Traverse <tab> <shift><tab>
-vim.keymap.set("n", "<tab>", "gt", {silent = true})
+-- Most terminals send the same key for <tab> and <C-i> (jump forward),
+-- so <tab> only switches tabs when there is more than one.
+vim.keymap.set("n", "<tab>", function()
+	return vim.fn.tabpagenr("$") > 1 and "gt" or "<C-i>"
+end, {silent = true, expr = true})
+-- For terminals that do tell them apart
+vim.keymap.set("n", "<C-i>", "<C-i>")
 vim.keymap.set("n", "<S-tab>", "gT", {silent = true})
 
 -- Toggle line number
@@ -60,8 +56,8 @@ vim.api.nvim_create_autocmd('LspAttach', {
   group = vim.api.nvim_create_augroup('my.lsp', {}),
   callback = function(args)
     local client = assert(vim.lsp.get_client_by_id(args.data.client_id))
-    if client:supports_method('textDocument/deifinition') then
-            vim.keymap.set("n", "gd", vim.lsp.buf.definition)
+    if client:supports_method('textDocument/definition') then
+            vim.keymap.set("n", "gd", vim.lsp.buf.definition, {buffer = args.buf})
     end
     --vim.keymap.set('i', '<c-space>', function()
     --    	vim.lsp.completion.get()

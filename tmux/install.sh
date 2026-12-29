@@ -1,2 +1,3 @@
 DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
-cp "$DOTFILES_DIR/tmux/tmux.conf" ~/.tmux.conf
+source "$DOTFILES_DIR/lib.sh"
+link_config "$DOTFILES_DIR/tmux/tmux.conf" "$HOME/.tmux.conf"
