@@ -12,11 +12,12 @@ return {
                 local version = vim.version()
                 local nvim_version_info = "  ⭐ v" .. version.major .. "." .. version.minor .. "." .. version.patch
 
-                return "용사 힘멜이라면 그렇게 했을테니까.\n"
+                return "なんとかなれーッ!!\n"
 		.. datetime .. nvim_version_info
             end
 
-	    dashboard.config.layout[2] = require('config.alphaheader')
+	    -- 'config.alphaheader' is the previous Himmel drawing
+	    dashboard.config.layout[2] = require('config.header')
 
             dashboard.section.buttons.val = {
 		dashboard.button("r", "󰈢  Recently opened files", "<Cmd>Telescope oldfiles<CR>"),

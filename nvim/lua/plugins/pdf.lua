@@ -23,6 +23,12 @@ return {
 			image = {
 				enabled = true,
 				force = true,
+				-- snacks 기본값에서 pdf만 제외. 넣어두면 snacks와 아래 뷰어가 같은 PDF를 두 번 렌더링함
+				-- stylua: ignore
+				formats = {
+					"png", "jpg", "jpeg", "gif", "bmp", "webp", "tiff", "heic", "avif",
+					"mp4", "mov", "avi", "mkv", "webm", "icns",
+				},
 				convert = {
 					magick = {
 						-- -trim 옵션을 제거하여 원본 PDF 페이지의 종횡비와 규격(A4, 16:9 등) 및 여백을 온전히 보존
@@ -37,6 +43,14 @@ return {
 			end
 
 			local group = vim.api.nvim_create_augroup("snacks_pdf_viewer", { clear = true })
+			-- PDF 버퍼는 비어 있으므로 :w가 원본 파일을 덮어쓰지 않도록 막음
+			vim.api.nvim_create_autocmd("BufWriteCmd", {
+				group = group,
+				pattern = "*.pdf",
+				callback = function(ev)
+					vim.bo[ev.buf].modified = false
+				end,
+			})
 			vim.api.nvim_create_autocmd({ "BufReadCmd", "BufEnter" }, {
 				group = group,
 				pattern = "*.pdf",
@@ -70,6 +84,8 @@ return {
 
 					local current_page = 1
 					local zoom = 1.0
+					local placement = nil -- 현재 화면에 있는 이미지
+					local active = false -- 터미널 감지가 끝났고 포커스가 있는 상태
 					local default_cell_ratio = 2.35
 					local function get_cell_ratio()
 						if vim.g.pdf_cell_ratio then
@@ -77,6 +93,24 @@ return {
 						end
 
 						return default_cell_ratio
+					end
+
+					-- 현재 이미지를 터미널에서 제거
+					local function clear()
+						if placement then
+							-- snacks의 로딩 스피너는 변환 중에 닫힌 이미지를 감지하지 못하고 계속 돌기 때문에
+							-- 실패한 이미지로 보이게 해서 멈춤
+							placement.img = setmetatable({
+								failed = function()
+									return true
+								end,
+							}, { __index = placement.img })
+							placement = nil
+						end
+						Snacks.image.placement.clean(bufnr)
+						-- placement.clean() deletes the terminal image, but Snacks keeps its cached
+						-- image marked as sent. Clear that cache so revisiting a page resends it.
+						Snacks.image.image.clear()
 					end
 
 					local function render(page, zoom_delta)
@@ -98,11 +132,11 @@ return {
 							auto_resize = true,
 						}
 
-						Snacks.image.placement.clean(bufnr)
-						-- placement.clean() deletes the terminal image, but Snacks keeps its cached
-						-- image marked as sent. Clear that cache so revisiting a page resends it.
-						Snacks.image.image.clear()
+						clear()
 						local p = Snacks.image.placement.new(bufnr, file .. "#page=" .. current_page, p_opts)
+						placement = p
+						-- 로딩 표시가 버퍼를 수정됨으로 바꾸면 :q, :bd가 거부됨 (E37, E89)
+						vim.bo[bufnr].modified = false
 						if p then
 							local orig_state = p.state
 							p.state = function(self)
@@ -157,29 +191,56 @@ return {
 						}, false, {})
 					end
 
-					-- 첫 페이지 렌더링
-					vim.schedule(function()
-						render(1)
-					end)
+					-- 버퍼가 현재 탭에 보이면 이미지를 띄우고, 보이지 않으면 제거.
+					-- 버퍼를 닫거나 숨겨도 snacks는 터미널에 삭제 명령을 보내지 않으므로 직접 처리함
+					local function sync()
+						local visible = active and vim.api.nvim_buf_is_loaded(bufnr) and vim.fn.bufwinid(bufnr) > 0
+						local shown = placement ~= nil and not placement.closed
+						if visible and not shown then
+							render()
+						elseif shown and not visible then
+							clear()
+						end
+					end
 
-					local map_opts = { buffer = bufnr, silent = true }
+					local buf_group = vim.api.nvim_create_augroup("snacks_pdf_viewer_" .. bufnr, { clear = true })
+					-- ExitPre: 종료가 취소되면 snacks가 지운 이미지를 다시 표시
+					vim.api.nvim_create_autocmd(
+						{ "BufWinEnter", "BufWinLeave", "BufUnload", "WinClosed", "TabEnter", "ExitPre" },
+						{
+							group = buf_group,
+							callback = function()
+								vim.schedule(sync)
+								return not vim.api.nvim_buf_is_valid(bufnr) -- true면 autocmd 삭제
+							end,
+						}
+					)
+					vim.api.nvim_create_autocmd("VimLeavePre", { group = buf_group, callback = clear })
 
 					-- tmux focus-events lets Nvim clean terminal graphics when this pane is hidden.
 					vim.api.nvim_create_autocmd("FocusLost", {
-						group = group,
+						group = buf_group,
 						buffer = bufnr,
 						callback = function()
-							Snacks.image.placement.clean(bufnr)
-							Snacks.image.image.clear()
+							active = false
+							sync()
 						end,
 					})
 					vim.api.nvim_create_autocmd("FocusGained", {
-						group = group,
-						buffer = bufnr,
+						group = buf_group,
 						callback = function()
-							render(nil, nil)
+							active = true
+							sync()
 						end,
 					})
+
+					-- 첫 페이지 렌더링
+					Snacks.image.terminal.detect(function()
+						active = true
+						vim.schedule(sync)
+					end)
+
+					local map_opts = { buffer = bufnr, silent = true }
 
 					-- 페이지 이동 키맵
 					vim.keymap.set("n", "n", function()
