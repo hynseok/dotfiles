@@ -12,8 +12,11 @@ return {
                 local version = vim.version()
                 local nvim_version_info = "  ⭐ v" .. version.major .. "." .. version.minor .. "." .. version.patch
 
-                return "なんとかなれーッ!!\n"
-		.. datetime .. nvim_version_info
+                -- alpha aligns both lines to the left edge of the longer one, so center the quote here
+                local quote = "なんとかなれーッ!!"
+                local info = datetime .. nvim_version_info
+                local pad = math.floor((vim.fn.strdisplaywidth(info) - vim.fn.strdisplaywidth(quote)) / 2)
+                return string.rep(" ", pad) .. quote .. "\n" .. info
             end
 
 	    -- 'config.alphaheader' is the previous Himmel drawing
